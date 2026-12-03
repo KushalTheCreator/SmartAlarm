@@ -32,6 +32,8 @@ import re
 from dataclasses import dataclass, field
 from datetime import timedelta
 
+import llm
+
 MAX_REVISION_ROUNDS = 2
 
 CRITIC_ACTIONS = {
@@ -66,6 +68,8 @@ class CriticState:
     round: int = 0
     findings: list = field(default_factory=list)
     verdict: str | None = None
+    llm_verdict: str | None = None
+    llm_explanation: str | None = None
     trace: list = field(default_factory=list)
 
 
@@ -86,8 +90,15 @@ def scan_user_text(*texts: str) -> list[Finding]:
 
 
 def review(plan: dict, trip, probes: list, weather: dict | None,
-           call_log: list, state: CriticState) -> tuple[str, str]:
-    """Observe the plan and the evidence; choose ONE action. Returns (action, why)."""
+           call_log: list, state: CriticState,
+           mode: str = "rules") -> tuple[str, str]:
+    """Observe the plan and the evidence; choose ONE action. Returns (action, why).
+
+    In llm mode the deterministic rules below still run FIRST and are binding.
+    The model is then asked for a second opinion, and `llm.stricter()` keeps
+    whichever verdict is harsher. A model can therefore catch something the
+    rules missed, but cannot be talked into approving what the rules refused.
+    """
     state.round += 1
     f: list[Finding] = []
 
@@ -155,8 +166,26 @@ def review(plan: dict, trip, probes: list, weather: dict | None,
             f"all {len(RULES)} rules pass; every figure traces to one of "
             f"{len(call_log)} logged tool calls")
 
+    if mode == "llm":
+        second = llm.critic_review(plan, trip, probes, weather, action,
+                                   [vars(x) for x in f])
+        if second:
+            state.llm_verdict = second["verdict"]
+            state.llm_explanation = second["explanation"]
+            tightened = llm.stricter(action, second["verdict"])
+            if tightened != action:
+                why = (f"rules said {action}; the reviewing model was stricter "
+                       f"({second['verdict']}): "
+                       + "; ".join(second["reasons"] or [second["explanation"]]))
+                action = tightened
+            elif second["explanation"]:
+                why = f"{why} | model agrees: {second['explanation']}"
+        else:
+            why = f"{why} | model unavailable, rules alone decided"
+
     state.verdict = action
     state.trace.append({"round": state.round, "action": action, "why": why,
+                        "llm_verdict": state.llm_verdict,
                         "findings": [vars(x) for x in f]})
     return action, why
 

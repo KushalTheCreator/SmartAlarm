@@ -4,3 +4,6 @@ __pycache__/
 outputs/
 eval/results/
 .venv/
+.gradio/
+hardware/esp32/config.py
+*.ics

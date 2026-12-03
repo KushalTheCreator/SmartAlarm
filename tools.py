@@ -80,6 +80,30 @@ def geocode(place: str) -> dict:
             "error": f"no match for {place!r} (also tried without the street number)"}
 
 
+def geocode_candidates(place: str, limit: int = 3) -> dict:
+    """Up to `limit` matches, so the Intake agent can ask which one is meant.
+
+    Nominatim is strict about house numbers, so a failed lookup is retried with
+    the street number dropped.
+    """
+    attempts = [place.strip().strip(",")]
+    without_number = re.sub(r"^\s*\d+\s+", "", attempts[0])
+    if without_number != attempts[0]:
+        attempts.append(without_number)
+
+    for i, query in enumerate(attempts):
+        r = _get("https://nominatim.openstreetmap.org/search",
+                 {"q": query, "format": "json", "limit": max(1, min(limit, 5))})
+        if r["ok"] and r["data"]:
+            hits = [{"label": h.get("display_name", query),
+                     "lat": float(h["lat"]), "lon": float(h["lon"])}
+                    for h in r["data"]]
+            return {"ok": True, "source": "nominatim", "candidates": hits,
+                    "exact": i == 0, "matched_query": query}
+    return {"ok": False, "source": "nominatim",
+            "error": f"no match for {place!r} (also tried without the street number)"}
+
+
 # ---------------------------------------------------------------- weather
 def weather(lat: float, lon: float, when: datetime) -> dict:
     r = _get("https://api.open-meteo.com/v1/forecast",

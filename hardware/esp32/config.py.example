@@ -1,0 +1,15 @@
+# Copy to config.py on the board and fill in. Never commit the real config.py.
+
+WIFI_SSID = "your-wifi-name"
+WIFI_PASSWORD = "your-wifi-password"
+
+# From Supabase: Project Settings -> API
+SUPABASE_URL = "https://xxxxxxxxxxxx.supabase.co"
+SUPABASE_ANON_KEY = "eyJhbGciOi..."      # the ANON key: read-only by policy
+SUPABASE_TABLE = "wake_plans"
+
+# Which device this is. The app writes records tagged with the same id.
+DEVICE_ID = "esp32-bedroom"
+
+# Rule 1, fail safe: used when there is no usable record at all.
+DEFAULT_FALLBACK = "06:30"
