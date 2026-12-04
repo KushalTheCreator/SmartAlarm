@@ -46,13 +46,22 @@ MAX_PLANS_PER_CONTAINER = 400
 MIN_SECONDS_BETWEEN_PLANS = 4
 DEVICE_ID = os.environ.get("WAKEWISE_DEVICE_ID", "esp32-bedroom")
 
+# Planning is harmless: it reads public APIs and writes nothing. Sending to
+# the clock is not -- it sets an alarm on real hardware in a real bedroom,
+# and on a link classmates are invited to attack, that is a button a stranger
+# should not have. Set WAKEWISE_ALLOW_DEVICE="0" in the deployment's secrets
+# to hide it; it stays on by default so a local run still drives the clock.
+# Read AFTER load_keys() below -- the secret is not in the environment yet.
+ALLOW_DEVICE = True
+
 st.set_page_config(page_title="WakeWise", page_icon="⏰", layout="centered")
 
 
 def load_keys() -> None:
     for name in ("TOMTOM_API_KEY", "GA511_API_KEY", "SUPABASE_URL",
                  "SUPABASE_SERVICE_KEY", "LLM_BASE_URL", "LLM_API_KEY",
-                 "LLM_MODEL", "LLM_CRITIC_MODEL", "LLM_MAX_CALLS"):
+                 "LLM_MODEL", "LLM_CRITIC_MODEL", "LLM_MAX_CALLS",
+                 "WAKEWISE_ALLOW_DEVICE", "WAKEWISE_TZ"):
         if not os.environ.get(name):
             try:
                 if name in st.secrets:
@@ -66,6 +75,7 @@ load_keys()
 # above reached the environment. Re-read it now or the hosted provider is
 # invisible to a cloud deployment.
 llm.reload_config()
+ALLOW_DEVICE = os.environ.get("WAKEWISE_ALLOW_DEVICE", "1") == "1"
 
 
 @st.cache_resource
@@ -127,9 +137,13 @@ with st.sidebar:
     st.caption("Times in: **" + os.environ["WAKEWISE_TZ"] + "** ("
                + datetime.now().strftime("%a %I:%M %p").replace(" 0", " ")
                + " there now)")
-    st.caption("ESP32 clock: **"
-               + ("connected" if supabase_sync.configured() else "not configured")
-               + "**")
+    if not ALLOW_DEVICE:
+        clock_state = "disabled on this deployment"
+    elif supabase_sync.configured():
+        clock_state = "connected"
+    else:
+        clock_state = "not configured"
+    st.caption("ESP32 clock: **" + clock_state + "**")
     st.divider()
     st.subheader("Policy")
     llm_configured = llm.available()
@@ -278,7 +292,11 @@ if res:
             st.download_button("Download calendar file (.ics)", ics,
                                file_name="wakewise.ics", mime="text/calendar")
 
-            if supabase_sync.configured():
+            if not ALLOW_DEVICE:
+                st.caption("Sending to the physical clock is disabled on this "
+                           "deployment: it would set an alarm on hardware in "
+                           "someone else's bedroom.")
+            elif supabase_sync.configured():
                 if st.session_state["published"] is None:
                     if st.button("Send to my ESP32 clock", use_container_width=True):
                         # allow_later=True: the human approved THIS wake time, so
