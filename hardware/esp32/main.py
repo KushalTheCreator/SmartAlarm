@@ -105,7 +105,13 @@ def local_now():
 
 
 def hhmm(t):
-    return "%02d:%02d" % (t[3], t[4])
+    """12-hour clock: a bedside display should read the way people speak.
+
+    t[3] is the hour 0-23. Midnight and noon are the two that catch people
+    out: hour 0 and hour 12 both map to 12, as AM and PM respectively.
+    """
+    h = t[3] % 12 or 12
+    return "%d:%02d %s" % (h, t[4], "AM" if t[3] < 12 else "PM")
 
 
 def parse_iso(stamp):

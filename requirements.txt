@@ -1,2 +1,7 @@
+# Streamlit Community Cloud installs from this file, so it holds only what
+# the deployed app needs. Gradio is for the local Ollama demo and is NOT
+# listed here on purpose: it is a large dependency tree that slows the cloud
+# build and can fail it outright, and the cloud app never imports it.
+#
+# For the local Gradio UI:  pip install gradio
 streamlit>=1.37
-gradio>=4.44
