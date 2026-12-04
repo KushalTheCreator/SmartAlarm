@@ -19,6 +19,21 @@ from datetime import datetime
 
 import streamlit as st
 
+# ---------------------------------------------------------------- timezone
+# Every naive datetime in this project is LOCAL WALL TIME in one zone: the
+# planner builds them with datetime.now(), supabase_sync writes them as bare
+# "YYYY-MM-DDTHH:MM:SS", and the ESP32's parse_iso() reads them back as US
+# Eastern. That is coherent on a laptop in Atlanta and wrong everywhere else.
+#
+# Streamlit Community Cloud runs in UTC, so without this the app would plan
+# in UTC, write the digits unchanged, and the clock would read them as
+# Eastern -- an alarm five hours out, silently. Pin the zone before anything
+# calls datetime.now().
+os.environ.setdefault("WAKEWISE_TZ", "America/New_York")
+os.environ["TZ"] = os.environ["WAKEWISE_TZ"]
+if hasattr(time, "tzset"):          # POSIX only; a no-op on Windows
+    time.tzset()
+
 import critic
 import intake
 import llm
@@ -109,6 +124,9 @@ with st.sidebar:
     st.caption("Traffic mode: **"
                + ("live traffic" if os.environ.get("TOMTOM_API_KEY")
                   else "modeled fallback") + "**")
+    st.caption("Times in: **" + os.environ["WAKEWISE_TZ"] + "** ("
+               + datetime.now().strftime("%a %I:%M %p").replace(" 0", " ")
+               + " there now)")
     st.caption("ESP32 clock: **"
                + ("connected" if supabase_sync.configured() else "not configured")
                + "**")

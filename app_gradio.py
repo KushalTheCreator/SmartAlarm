@@ -17,9 +17,18 @@ Optional environment variables:
 from __future__ import annotations
 
 import os
+import time as _time
 from datetime import datetime
 
 import gradio as gr
+
+# Naive datetimes here are local wall time in ONE zone, which the ESP32
+# firmware reads back as US Eastern. Pin it so a machine in another zone
+# does not quietly hand the clock a wake time hours out. See app.py.
+os.environ.setdefault("WAKEWISE_TZ", "America/New_York")
+os.environ["TZ"] = os.environ["WAKEWISE_TZ"]
+if hasattr(_time, "tzset"):
+    _time.tzset()
 
 import critic
 import intake
