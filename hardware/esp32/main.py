@@ -40,7 +40,12 @@ BUZZER_PIN = 25       # optional passive buzzer
 
 POLL_SECONDS = 300            # ask the server every 5 minutes
 NTP_RESYNC_SECONDS = 3600     # clock drift correction every hour
-RING_MAX_SECONDS = 600        # ring for at most 10 minutes
+RING_MAX_SECONDS = 600
+# A wake time this far in the past is history, not a pending alarm. Keeping a
+# small window means a plan that lands a few minutes late still rings; beyond
+# it the clock reverts to its fallback instead of pointing at yesterday for
+# ever, which is what it used to do once an alarm had been dismissed.
+STALE_WAKE_SECONDS = 1800        # ring for at most 10 minutes
 STATE_FILE = "last_plan.json"
 
 led = machine.Pin(LED_PIN, machine.Pin.OUT)
@@ -234,12 +239,13 @@ def accept(new_plan, current):
 
 def wake_target(plan):
     """What time do we actually ring? Never returns None (rule 1)."""
+    fresh = time.time() - STALE_WAKE_SECONDS
     if plan:
         t = parse_iso(plan.get("wake_at"))
-        if t:
+        if t and t > fresh:
             return t, "plan"
         t = parse_iso(plan.get("fallback_wake_at"))
-        if t:
+        if t and t > fresh:
             return t, "plan fallback"
     # nothing usable: the next occurrence of DEFAULT_FALLBACK local time
     utc = time.time()
@@ -323,8 +329,14 @@ def main():
             ring(plan)
         elif int(now) % 30 == 0:
             tl = time.localtime(target + us_eastern_offset(target) * 3600)
-            show(hhmm(lt), "wake " + hhmm(tl),
-                 ("%dh%02dm" % (mins_left // 60, mins_left % 60)) + " " + source[:6])
+            if mins_left < 0:
+                # Negative minutes through "%dh%02dm" print nonsense: Python
+                # floors -5 // 60 to -1 and -5 % 60 to 55, so a target five
+                # minutes past reads "-1h55m".
+                left = "rang"
+            else:
+                left = "%dh%02dm" % (mins_left // 60, mins_left % 60)
+            show(hhmm(lt), "wake " + hhmm(tl), left + " " + source[:6])
 
         led.value(1)
         time.sleep(0.05)      # heartbeat blink: the device is alive
