@@ -137,11 +137,39 @@ def _extract_json(text: str) -> dict | None:
         return None
 
 
+def _post(url: str, headers: dict, payload: dict, timeout: int) -> tuple:
+    """POST JSON; if the provider rejects `response_format`, retry without it.
+
+    Not every OpenAI-compatible endpoint implements JSON mode -- Google's
+    Gemini compatibility layer does not document it, for one. A 400 on that
+    single field should not take the whole policy offline, so it is dropped
+    and the call retried. Nothing is lost: every prompt already asks for JSON
+    only, and _extract_json digs an object out of surrounding prose.
+    """
+    for without_json_mode in (False, True):
+        body = dict(payload)
+        if without_json_mode:
+            body.pop("response_format", None)
+        req = urllib.request.Request(
+            url, data=json.dumps(body).encode(), headers=headers,
+            method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8")), without_json_mode
+        except urllib.error.HTTPError as exc:
+            retryable = (exc.code == 400 and not without_json_mode
+                         and "response_format" in payload)
+            if not retryable:
+                raise
+    raise RuntimeError("unreachable")
+
+
 def chat_json(system: str, user: str, *, label: str, model: str | None = None,
               temperature: float = 0.0, retries: int = 1) -> dict | None:
-    """One JSON-mode call to Ollama. Returns a dict, or None on any failure.
+    """One JSON call to whichever provider is configured.
 
-    Never raises: a dead model is a fallback, not a crash.
+    Returns a dict, or None on any failure. Never raises: an unreachable or
+    misbehaving model is a fallback to the rules, not a crash.
     """
     global CALLS_MADE
     model = model or MODEL
@@ -155,6 +183,8 @@ def chat_json(system: str, user: str, *, label: str, model: str | None = None,
         payload = {"model": model, "messages": messages,
                    "temperature": temperature, "max_tokens": 400,
                    "response_format": {"type": "json_object"}}
+        if os.environ.get("LLM_JSON_MODE", "1") != "1":
+            payload.pop("response_format")      # escape hatch for odd providers
     else:
         url = f"{HOST}/api/chat"
         headers = {"Content-Type": "application/json"}
@@ -172,11 +202,9 @@ def chat_json(system: str, user: str, *, label: str, model: str | None = None,
         started = time.time()
         entry = {"label": label, "model": model, "attempt": attempt + 1}
         try:
-            req = urllib.request.Request(
-                url, data=json.dumps(payload).encode(),
-                headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-                body = json.loads(r.read().decode("utf-8"))
+            body, no_json_mode = _post(url, headers, payload, TIMEOUT)
+            if no_json_mode:
+                entry["note"] = "provider rejected JSON mode; asked in the prompt"
             if hosted():
                 choices = body.get("choices") or [{}]
                 content = choices[0].get("message", {}).get("content", "")
