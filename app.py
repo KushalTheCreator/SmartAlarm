@@ -58,6 +58,25 @@ def container_counter() -> dict:
     return {"plans": 0}
 
 
+@st.cache_resource(ttl=600)
+def model_offered(endpoint: str, model: str) -> bool:
+    """Does the provider actually offer the model we are configured to use?
+
+    llm.available() only reports that a provider is *configured*. A wrong
+    model id or a dead key fails every call silently -- the agents fall back
+    to their rule policies and the app keeps working -- so the sidebar could
+    advertise a model the app never once reached. That is worse than no
+    model: it is a demo that looks like it is using an LLM and is not.
+
+    One listing request per app session, keyed on endpoint and model so a
+    secrets change re-checks.
+    """
+    names = llm.models()
+    if not names:
+        return False
+    return model in names or model in [n.rsplit("/", 1)[-1] for n in names]
+
+
 def clock(dt: datetime) -> str:
     return dt.strftime("%I:%M %p").lstrip("0")
 
@@ -92,7 +111,10 @@ with st.sidebar:
                + "**")
     st.divider()
     st.subheader("Policy")
-    llm_on = llm.available()
+    llm_configured = llm.available()
+    llm_on = llm_configured
+    if llm_configured and llm.hosted():
+        llm_on = model_offered(llm.BASE_URL, llm.MODEL)
     st.session_state.setdefault("mode", "rules")
     choices = ["rules", "llm"] if llm_on else ["rules"]
     if st.session_state["mode"] not in choices:
@@ -111,8 +133,14 @@ with st.sidebar:
         for k in ("bot", "messages", "result", "decision", "published"):
             st.session_state.pop(k, None)
         st.rerun()
-    st.caption("Model: **" + (llm.describe() if llm_on else "none configured")
-               + "**")
+    if llm_on:
+        st.caption("Model: **" + llm.describe() + "**")
+    elif llm_configured:
+        st.caption(f"**{llm.MODEL}** is configured, but the provider does not "
+                   "offer it. Rule policy only — run `check_llm.py` for the "
+                   "list of model names it does offer.")
+    else:
+        st.caption("Model: **none configured** — rule policy only.")
     if llm_on and llm.hosted():
         st.caption("Your answers are sent to that provider. In rule mode "
                    "nothing you type leaves this host.")
