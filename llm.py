@@ -221,8 +221,17 @@ def chat_json(system: str, user: str, *, label: str, model: str | None = None,
             if out is not None:
                 return out
         except Exception as exc:                       # noqa: BLE001
+            # An HTTP status alone is rarely enough: providers put the real
+            # reason ("model not found", "unsupported field") in the body.
+            detail = f"{type(exc).__name__}: {exc}"
+            reader = getattr(exc, "read", None)
+            if callable(reader):
+                try:
+                    detail += " | " + reader().decode("utf-8", "replace")[:400]
+                except Exception:
+                    pass
             entry.update(seconds=round(time.time() - started, 2), ok=False,
-                         error=f"{type(exc).__name__}: {exc}")
+                         error=detail)
             CALL_LOG.append(entry)
             return None                                 # connection errors: stop
     return None

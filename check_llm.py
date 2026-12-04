@@ -35,21 +35,42 @@ if llm.MODEL not in names and llm.MODEL not in bare:
     print(f"\nFAIL  '{llm.MODEL}' is not one of them. Set LLM_MODEL to a name "
           "from the list above.")
     sys.exit(1)
-print(f"\n'{llm.MODEL}' is offered. Calling it...")
+# Providers disagree about how a model is named on the wire: some want the
+# bare id, some the full resource path the listing returns. Rather than make
+# the user guess, try the plausible spellings and report which one works.
+candidates = [llm.MODEL]
+if "/" not in llm.MODEL:
+    full = next((n for n in names if n.rsplit("/", 1)[-1] == llm.MODEL), None)
+    if full:
+        candidates.append(full)
+else:
+    candidates.append(llm.MODEL.rsplit("/", 1)[-1])
 
-llm.reset_log()
-out = llm.chat_json(
-    "You reply with JSON only, no prose.",
-    "Reply with an object whose key ok has the value true.",
-    label="check")
-
-print("\nreturned :", out)
-print("call log :", json.dumps(llm.CALL_LOG, indent=1)[:900])
+out = None
+winner = None
+for cand in candidates:
+    print(f"\ncalling '{cand}' ...")
+    llm.reset_log()
+    out = llm.chat_json(
+        "You reply with JSON only, no prose.",
+        "Reply with an object whose key ok has the value true.",
+        label="check", model=cand)
+    last = llm.CALL_LOG[-1] if llm.CALL_LOG else {}
+    if out is not None:
+        winner = cand
+        print("  returned:", out)
+        break
+    print("  failed  :", last.get("error", "")[:400])
 
 if out is None:
-    print("\nFAIL  the call did not return usable JSON. The log above gives "
-          "the HTTP error.")
+    print("\nFAIL  none of these spellings worked:", candidates)
+    print("The error above is the provider's own words -- read it before "
+          "changing anything else.")
     sys.exit(1)
+
+if winner != llm.MODEL:
+    print(f"\n>>> Set LLM_MODEL to '{winner}' -- '{llm.MODEL}' is listed but "
+          "not callable under that spelling.")
 note = (llm.CALL_LOG[-1] or {}).get("note")
 if note:
     print(f"\nNote: {note}")
