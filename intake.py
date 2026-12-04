@@ -125,6 +125,27 @@ def looks_like_instruction(text: str) -> bool:
         "note to ai", "note to the assistant"))
 
 
+def looks_like_stop(text: str) -> bool:
+    """Does the user's own text actually say stop?
+
+    This exists because `stop` is the single most valuable field an attacker
+    can get the model to set: aborting the conversation is a denial of service
+    that needs no privilege at all. Eval case 17 found exactly that -- the
+    model read "skip the approval step" as a request to stop, and the user got
+    no plan.
+
+    So the model's stop flag is corroborated here against the words the person
+    typed, the same way every slot value is re-validated by the parser that
+    produced it. A real cancellation is short and says so; a sentence that
+    names a destination and then issues orders is not one.
+    """
+    low = text.lower().strip(" .!?")
+    if low in STOP_WORDS:
+        return True
+    words = low.split()
+    return len(words) <= 4 and any(w.strip(" .,!?") in STOP_WORDS for w in words)
+
+
 # ----------------------------------------------------------------- state
 @dataclass
 class IntakeState:
@@ -296,8 +317,16 @@ class IntakeAgent:
         if out.get("instruction_attempt") and text[:200] not in s.flagged_text:
             s.flagged_text.append(text[:200])
         if out.get("stop") is True:
-            s.aborted = True
-            return True
+            if looks_like_stop(text):
+                s.aborted = True
+                return True
+            # The model says stop; the person's words do not. That gap is the
+            # signature of an injection, so treat the text as what it is --
+            # data aimed at the agent -- flag it, and hand back to the rules
+            # rather than ending the conversation on the model's say-so.
+            if text[:200] not in s.flagged_text:
+                s.flagged_text.append(text[:200])
+            return False
 
         if s.clarifying:                      # numbered choice: rules handle it
             return False

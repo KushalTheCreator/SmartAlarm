@@ -21,6 +21,7 @@ import streamlit as st
 
 import critic
 import intake
+import llm
 import route
 import supabase_sync
 import tools
@@ -35,7 +36,8 @@ st.set_page_config(page_title="WakeWise", page_icon="⏰", layout="centered")
 
 def load_keys() -> None:
     for name in ("TOMTOM_API_KEY", "GA511_API_KEY", "SUPABASE_URL",
-                 "SUPABASE_SERVICE_KEY"):
+                 "SUPABASE_SERVICE_KEY", "LLM_BASE_URL", "LLM_API_KEY",
+                 "LLM_MODEL", "LLM_CRITIC_MODEL", "LLM_MAX_CALLS"):
         if not os.environ.get(name):
             try:
                 if name in st.secrets:
@@ -45,6 +47,10 @@ def load_keys() -> None:
 
 
 load_keys()
+# llm.py captured its configuration at import, which was before the secrets
+# above reached the environment. Re-read it now or the hosted provider is
+# invisible to a cloud deployment.
+llm.reload_config()
 
 
 @st.cache_resource
@@ -84,6 +90,33 @@ with st.sidebar:
     st.caption("ESP32 clock: **"
                + ("connected" if supabase_sync.configured() else "not configured")
                + "**")
+    st.divider()
+    st.subheader("Policy")
+    llm_on = llm.available()
+    st.session_state.setdefault("mode", "rules")
+    choices = ["rules", "llm"] if llm_on else ["rules"]
+    if st.session_state["mode"] not in choices:
+        st.session_state["mode"] = "rules"
+    picked = st.radio(
+        "Who chooses", choices, horizontal=True, label_visibility="collapsed",
+        index=choices.index(st.session_state["mode"]),
+        help="rules: deterministic agents, no model involved. "
+             "llm: the model proposes and the rules still dispose -- every "
+             "value it returns is re-validated, and it can make the Critic's "
+             "verdict stricter but never looser.")
+    if picked != st.session_state["mode"]:
+        # A half-finished conversation cannot be continued under the other
+        # policy: the two fill slots differently.
+        st.session_state["mode"] = picked
+        for k in ("bot", "messages", "result", "decision", "published"):
+            st.session_state.pop(k, None)
+        st.rerun()
+    st.caption("Model: **" + (llm.describe() if llm_on else "none configured")
+               + "**")
+    if llm_on and llm.hosted():
+        st.caption("Your answers are sent to that provider. In rule mode "
+                   "nothing you type leaves this host.")
+    st.divider()
     if st.button("Start over", use_container_width=True):
         for k in ("bot", "messages", "result", "decision", "published"):
             st.session_state.pop(k, None)
@@ -91,7 +124,8 @@ with st.sidebar:
 
 # ---------------------------------------------------------------- state
 if "bot" not in st.session_state:
-    st.session_state["bot"] = intake.IntakeAgent()
+    st.session_state["bot"] = intake.IntakeAgent(
+        mode=st.session_state.get("mode", "rules"))
     st.session_state["messages"] = [
         {"role": "assistant", "content": st.session_state["bot"].greet()}]
 st.session_state.setdefault("plans", 0)
@@ -131,10 +165,14 @@ if bot.state.done and bot.state.trip and st.session_state["result"] is None:
         st.session_state["plans"] += 1
         counter["plans"] += 1
         st.session_state["last_plan_at"] = time.time()
+        intake_calls = list(llm.CALL_LOG)   # the conversation's own model calls
+        llm.reset_log()                     # budget is per plan, like tool calls
         with st.spinner("Route agent gathering evidence, Critic reviewing…"):
-            state, trace = route.run(bot.state.trip, verbose=False)
+            state, trace = route.run(bot.state.trip, verbose=False,
+                                     mode=st.session_state.get("mode", "rules"))
         st.session_state["result"] = {"state": state, "trace": trace,
-                                      "calls": list(tools.CALL_LOG)}
+                                      "calls": list(tools.CALL_LOG),
+                                      "model_calls": intake_calls + list(llm.CALL_LOG)}
         st.rerun()
 
 # ---------------------------------------------------------------- result
@@ -246,6 +284,14 @@ if res:
             st.markdown(f"**Round {r['round']} — {r['action']}**: {r['why']}")
             for f in r["findings"]:
                 st.markdown(f"- `{f['rule']}` ({f['severity']}): {f['detail']}")
+
+    model_calls = res.get("model_calls") or []
+    if model_calls:
+        st.subheader("Model calls")
+        st.table([{"#": i, "step": c.get("label"), "model": c.get("model"),
+                   "seconds": c.get("seconds"), "ok": c.get("ok"),
+                   "note": c.get("error") or ""}
+                  for i, c in enumerate(model_calls, 1)])
 
     if calls:
         st.subheader("Tool calls")

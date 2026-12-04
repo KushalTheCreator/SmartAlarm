@@ -29,6 +29,14 @@ import supabase_sync
 import tools
 
 DEVICE_ID = os.environ.get("WAKEWISE_DEVICE_ID", "esp32-bedroom")
+
+# A public share link means strangers can press Approve. Planning is harmless
+# -- it reads public APIs and writes nothing. Sending to the clock is not: it
+# sets an alarm on real hardware in a real bedroom. So the device control is
+# OFF whenever the app is shared, unless switched on deliberately.
+SHARE = os.environ.get("SHARE", "0") == "1"
+ALLOW_DEVICE = os.environ.get(
+    "WAKEWISE_ALLOW_DEVICE", "0" if SHARE else "1") == "1"
 DEFAULT_MODE = os.environ.get("WAKEWISE_MODE", "llm")
 MAX_PLANS_PER_SESSION = 8
 
@@ -158,6 +166,10 @@ def trace_text(res: dict) -> str:
 def approve(res: dict, send_to_clock: bool):
     if not res or not res["state"].plan:
         return "Nothing to approve."
+    if send_to_clock and not ALLOW_DEVICE:
+        # Belt as well as braces: the checkbox is hidden when sharing, but a
+        # hidden control is not an access control.
+        send_to_clock = False
     st = res["state"]
     p = st.plan
     msg = [f"Approved. Set an alarm for **{clock(p['wake_time'])}**."]
@@ -200,7 +212,12 @@ with gr.Blocks(title="WakeWise") as demo:
     detail = gr.Markdown()
     with gr.Group(visible=False) as gate:
         gr.Markdown("### Human approval required")
-        send = gr.Checkbox(label="Also send to my ESP32 clock", value=False)
+        send = gr.Checkbox(label="Also send to my ESP32 clock", value=False,
+                           visible=ALLOW_DEVICE)
+        if not ALLOW_DEVICE:
+            gr.Markdown("_Shared link: planning only. Sending to the physical "
+                        "clock is disabled, because it would set an alarm on "
+                        "someone else's hardware._")
         with gr.Row():
             approve_btn = gr.Button("Approve", variant="primary")
             discard_btn = gr.Button("Discard")
@@ -226,9 +243,10 @@ with gr.Blocks(title="WakeWise") as demo:
                 "record your own clock polls._")
 
 if __name__ == "__main__":
-    share = os.environ.get("SHARE", "0") == "1"
-    print(f"Policy mode: {DEFAULT_MODE} · model: {llm.MODEL} · "
-          f"Ollama reachable: {llm.available()}")
+    share = SHARE
+    print(f"Policy mode: {DEFAULT_MODE} · model: {llm.describe()}")
+    print(f"Share link: {share} · device control: "
+          f"{'ON' if ALLOW_DEVICE else 'OFF (shared link)'}")
     try:
         demo.launch(share=share, theme=gr.themes.Soft(),
                     server_name="0.0.0.0" if share else "127.0.0.1")

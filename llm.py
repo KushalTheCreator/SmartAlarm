@@ -23,20 +23,70 @@ import time
 import urllib.error
 import urllib.request
 
-HOST = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
-MODEL = os.environ.get("OLLAMA_MODEL", "llama3.2:3b")
-CRITIC_MODEL = os.environ.get("OLLAMA_CRITIC_MODEL", MODEL)
-TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", "90"))
+# Two providers, one interface.
+#
+#   Ollama      a model on this machine. Nothing a user types leaves the host.
+#   Hosted      any OpenAI-compatible endpoint (Groq, Cerebras, OpenRouter...).
+#               Needed when the app runs somewhere with no GPU, such as
+#               Streamlit Community Cloud.
+#
+# Hosted wins when LLM_BASE_URL and LLM_API_KEY are both set. LLM_BASE_URL
+# must include the version path, e.g. https://api.groq.com/openai/v1
+#
+# The privacy difference is real and belongs in the governance note: with
+# Ollama the user's addresses never leave the machine; with a hosted provider
+# they are sent to a third party.
 
 CALL_LOG: list[dict] = []        # one entry per model call, shown in the trace
+CALLS_MADE = 0
+
+
+def reload_config() -> None:
+    """Re-read configuration from the environment.
+
+    Streamlit copies its secrets into os.environ *after* importing this
+    module, so anything captured at import time would be stale. app.py calls
+    this once the secrets are in place.
+    """
+    global HOST, BASE_URL, API_KEY, MODEL, CRITIC_MODEL, TIMEOUT, MAX_CALLS
+    HOST = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+    BASE_URL = os.environ.get("LLM_BASE_URL", "").rstrip("/")
+    API_KEY = os.environ.get("LLM_API_KEY", "")
+    MODEL = (os.environ.get("LLM_MODEL")
+             or os.environ.get("OLLAMA_MODEL") or "llama3.2:3b")
+    CRITIC_MODEL = (os.environ.get("LLM_CRITIC_MODEL")
+                    or os.environ.get("OLLAMA_CRITIC_MODEL") or MODEL)
+    TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", "90"))
+    # A public link needs a ceiling on model spend the same way it needs one
+    # on tool calls. Past it, chat_json returns None and every agent falls
+    # back to its rule policy, which is the behaviour that already exists for
+    # an unreachable model.
+    MAX_CALLS = int(os.environ.get("LLM_MAX_CALLS", "40"))
+
+
+reload_config()
+
+
+def hosted() -> bool:
+    return bool(BASE_URL and API_KEY)
 
 
 def reset_log() -> None:
+    global CALLS_MADE
     CALL_LOG.clear()
+    CALLS_MADE = 0
 
 
 def available(timeout: float = 2.0) -> bool:
-    """Is Ollama up? Cheap check so the UI can show the mode honestly."""
+    """Can we reach a model at all? Cheap, so the UI can be honest.
+
+    For a hosted provider this reports whether one is *configured*, not
+    whether it answers: probing costs a paid request on every page render.
+    A provider that is configured but failing shows up in the trace as a
+    failed call, and the agents fall back to rules.
+    """
+    if hosted():
+        return True
     try:
         with urllib.request.urlopen(f"{HOST}/api/tags", timeout=timeout) as r:
             return r.status == 200
@@ -44,8 +94,23 @@ def available(timeout: float = 2.0) -> bool:
         return False
 
 
+def describe() -> str:
+    """One line for the UI banner, true in every configuration."""
+    if hosted():
+        return f"{MODEL} via {BASE_URL.split('//')[-1].split('/')[0]}"
+    if available():
+        return f"{MODEL} via Ollama at {HOST}"
+    return f"no model reachable at {HOST}"
+
+
 def models(timeout: float = 3.0) -> list[str]:
     try:
+        if hosted():
+            req = urllib.request.Request(
+                f"{BASE_URL}/models",
+                headers={"Authorization": f"Bearer {API_KEY}"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return [m["id"] for m in json.loads(r.read()).get("data", [])]
         with urllib.request.urlopen(f"{HOST}/api/tags", timeout=timeout) as r:
             return [m["name"] for m in json.loads(r.read())["models"]]
     except Exception:
@@ -78,30 +143,51 @@ def chat_json(system: str, user: str, *, label: str, model: str | None = None,
 
     Never raises: a dead model is a fallback, not a crash.
     """
+    global CALLS_MADE
     model = model or MODEL
-    payload = {
-        "model": model,
-        "messages": [{"role": "system", "content": system},
-                     {"role": "user", "content": user}],
-        "stream": False,
-        "format": "json",
-        "options": {"temperature": temperature, "num_predict": 400},
-    }
+    messages = [{"role": "system", "content": system},
+                {"role": "user", "content": user}]
+
+    if hosted():
+        url = f"{BASE_URL}/chat/completions"
+        headers = {"Content-Type": "application/json",
+                   "Authorization": f"Bearer {API_KEY}"}
+        payload = {"model": model, "messages": messages,
+                   "temperature": temperature, "max_tokens": 400,
+                   "response_format": {"type": "json_object"}}
+    else:
+        url = f"{HOST}/api/chat"
+        headers = {"Content-Type": "application/json"}
+        payload = {"model": model, "messages": messages, "stream": False,
+                   "format": "json",
+                   "options": {"temperature": temperature, "num_predict": 400}}
+
     for attempt in range(retries + 1):
+        if CALLS_MADE >= MAX_CALLS:
+            CALL_LOG.append({"label": label, "model": model, "ok": False,
+                             "error": f"model-call budget of {MAX_CALLS} spent; "
+                                      "the rules decide from here"})
+            return None
+        CALLS_MADE += 1
         started = time.time()
         entry = {"label": label, "model": model, "attempt": attempt + 1}
         try:
             req = urllib.request.Request(
-                f"{HOST}/api/chat",
-                data=json.dumps(payload).encode(),
-                headers={"Content-Type": "application/json"}, method="POST")
+                url, data=json.dumps(payload).encode(),
+                headers=headers, method="POST")
             with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
                 body = json.loads(r.read().decode("utf-8"))
-            content = body.get("message", {}).get("content", "")
+            if hosted():
+                choices = body.get("choices") or [{}]
+                content = choices[0].get("message", {}).get("content", "")
+            else:
+                content = body.get("message", {}).get("content", "")
             out = _extract_json(content)
+            usage = body.get("usage") or {}
             entry.update(seconds=round(time.time() - started, 2),
                          ok=out is not None,
-                         eval_count=body.get("eval_count"),
+                         tokens=(body.get("eval_count")
+                                 or usage.get("completion_tokens")),
                          raw=content[:300])
             CALL_LOG.append(entry)
             if out is not None:
