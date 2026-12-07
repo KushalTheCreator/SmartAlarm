@@ -6,11 +6,16 @@ traffic and weather into a wake time, and a **Critic agent** independently
 reviews that plan. A human approves before anything is produced, and only then
 may it reach the ESP32 clock.
 
-**Live demo:** _paste your Streamlit Cloud URL here_
+**Live demo:** https://smartalarm-pwkntxgybmqz38fk2go6tq.streamlit.app/
 
 ## The clock
 
 ![The WakeWise clock showing the current time, the approved wake time and the time remaining](docs/media/clock-running.jpg)
+
+_Photographed before the countdown fix. A wake time five minutes in the past
+printed as `-1h55m`, because Python floors `-5 // 60` to `-1` and `-5 % 60` is
+`55`. The firmware in this repo prints `rang` instead; the board in the photo
+was still running the older build._
 
 An ESP32-WROOM-32 with an SSD1306 OLED and a passive buzzer. It polls Supabase
 for an approved plan and shows the current time, the approved wake time and the
