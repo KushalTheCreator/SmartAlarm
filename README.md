@@ -8,6 +8,19 @@ may it reach the ESP32 clock.
 
 **Live demo:** _paste your Streamlit Cloud URL here_
 
+## The clock
+
+![The WakeWise clock showing the current time, the approved wake time and the time remaining](docs/media/clock-running.jpg)
+
+An ESP32-WROOM-32 with an SSD1306 OLED and a passive buzzer. It polls Supabase
+for an approved plan and shows the current time, the approved wake time and the
+time left. A short clip of it running is in
+[docs/media/clock-demo.mp4](docs/media/clock-demo.mp4) (6s, no audio).
+
+Build notes are in [docs/hardware.md](docs/hardware.md); the full step-by-step
+with the problems worth knowing about is in
+[hardware/esp32/BUILD_STEPS.md](hardware/esp32/BUILD_STEPS.md).
+
 ## What it does
 
 **Agent 1 — Intake.** Asks one question at a time for destination, origin,
