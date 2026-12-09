@@ -1,4 +1,4 @@
-"""WakeWise -- Gradio UI with local Ollama agents and a public share link.
+"""WakeAlert -- Gradio UI with local Ollama agents and a public share link.
 
 Run:
     pip install gradio
@@ -195,12 +195,12 @@ def approve(res: dict, send_to_clock: bool):
     return "\n\n".join(msg)
 
 
-with gr.Blocks(title="WakeWise") as demo:
+with gr.Blocks(title="WakeAlert") as demo:
     bot_state = gr.State(None)
     result_state = gr.State(None)
     plans_state = gr.State(0)
 
-    gr.Markdown("# WakeWise\nThree agents — Intake, Route, Critic — work backward "
+    gr.Markdown("# WakeAlert\nThree agents — Intake, Route, Critic — work backward "
                 "from when you must arrive to when you should wake up. "
                 "A human approves before anything is produced.")
     banner = gr.Markdown(mode_banner(DEFAULT_MODE))

@@ -1,4 +1,4 @@
-# WakeWise — Governance Note
+# WakeAlert — Governance Note
 
 **Kushal Tummala · CIS 4394 Agentic AI · 4 December 2026**
 

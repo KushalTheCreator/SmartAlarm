@@ -1,4 +1,4 @@
-"""WakeWise -- public demo UI (Streamlit).
+"""WakeAlert -- public demo UI (Streamlit).
 
 Three agents, in order:
   1. Intake  (intake.py)  talks to you and validates a Trip
@@ -54,7 +54,7 @@ DEVICE_ID = os.environ.get("WAKEWISE_DEVICE_ID", "esp32-bedroom")
 # Read AFTER load_keys() below -- the secret is not in the environment yet.
 ALLOW_DEVICE = True
 
-st.set_page_config(page_title="WakeWise", page_icon="⏰", layout="centered")
+st.set_page_config(page_title="WakeAlert", page_icon="⏰", layout="centered")
 
 
 def load_keys() -> None:
@@ -110,7 +110,7 @@ def clock(dt: datetime) -> str:
 
 
 # ---------------------------------------------------------------- sidebar
-st.title("WakeWise")
+st.title("WakeAlert")
 st.caption("Tell it where you need to be. Three agents work backward from live "
            "traffic to a wake-up time — and you still approve it.")
 
@@ -282,7 +282,7 @@ if res:
 
         if st.session_state["decision"] == "approved":
             st.success(f"Approved. Set an alarm for {clock(plan['wake_time'])}.")
-            ics = ("BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//WakeWise//EN\nBEGIN:VEVENT\n"
+            ics = ("BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//WakeAlert//EN\nBEGIN:VEVENT\n"
                    f"DTSTART:{plan['wake_time']:%Y%m%dT%H%M%S}\n"
                    f"DTEND:{plan['depart_time']:%Y%m%dT%H%M%S}\n"
                    f"SUMMARY:Wake up — leave by {clock(plan['depart_time'])}\n"
@@ -290,7 +290,7 @@ if res:
                    f"{plan['buffer_min']} min buffer ({plan['data_quality']})\n"
                    "END:VEVENT\nEND:VCALENDAR\n")
             st.download_button("Download calendar file (.ics)", ics,
-                               file_name="wakewise.ics", mime="text/calendar")
+                               file_name="wakealert.ics", mime="text/calendar")
 
             if not ALLOW_DEVICE:
                 st.caption("Sending to the physical clock is disabled on this "

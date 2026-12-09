@@ -1,4 +1,4 @@
-# WakeWise — Evaluation (pass@1 and pass^k)
+# WakeAlert — Evaluation (pass@1 and pass^k)
 
 **Kushal Tummala · CIS 4394 · Milestone II**
 

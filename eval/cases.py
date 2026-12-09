@@ -1,4 +1,4 @@
-"""Test cases and the fake-tool layer for the WakeWise evaluation harness.
+"""Test cases and the fake-tool layer for the WakeAlert evaluation harness.
 
 Why fakes: a grader must be able to re-run this without a TomTom key, and a
 test whose expected answer changes with real traffic is not a test. The fake

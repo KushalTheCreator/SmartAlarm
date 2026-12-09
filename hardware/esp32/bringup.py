@@ -31,7 +31,7 @@ def report(name, ok, detail=""):
     print("{:<10} {:<5} {}".format(name, "PASS" if ok else "FAIL", detail))
 
 
-print("\n=== WakeWise ESP32 bring-up ===\n")
+print("\n=== WakeAlert ESP32 bring-up ===\n")
 
 # ---------------------------------------------------------------- 1. LED
 # Proves the board runs code at all. Watch the board: the small LED next to
@@ -73,11 +73,11 @@ if 0x3C in found or 0x3D in found:
         addr = 0x3C if 0x3C in found else 0x3D
         oled = ssd1306.SSD1306_I2C(128, 64, i2c, addr=addr)
         oled.fill(0)
-        oled.text("WakeWise", 0, 0)
+        oled.text("WakeAlert", 0, 0)
         oled.text("bring-up OK", 0, 16)
         oled.text("07:12", 0, 40)
         oled.show()
-        report("OLED-text", True, "look at the screen: 'WakeWise' + '07:12'")
+        report("OLED-text", True, "look at the screen: 'WakeAlert' + '07:12'")
     except ImportError:
         report("OLED-text", False,
                "ssd1306 not installed yet -- expected at this stage")

@@ -1,6 +1,6 @@
-# WakeWise — a smart alarm clock that checks traffic
+# WakeAlert — a smart alarm clock that checks traffic
 
-Tell WakeWise where you need to be and when. It checks live traffic and the
+Tell WakeAlert where you need to be and when. It checks live traffic and the
 weather, works out what time you should wake up, and — once you approve —
 sets a real alarm clock on your nightstand.
 
@@ -11,7 +11,7 @@ sets a real alarm clock on your nightstand.
 [Testing](#testing) ·
 [Repo map](#repo-map)
 
-![The WakeWise clock on a nightstand](docs/media/clock-running.jpg)
+![The WakeAlert clock on a nightstand](docs/media/clock-running.jpg)
 
 <sub>An early photo — the bottom line shows an old countdown bug that has since
 been fixed. A [short clip of the clock running](docs/media/clock-demo.mp4) is

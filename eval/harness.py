@@ -1,4 +1,4 @@
-"""WakeWise evaluation harness -- pass@1 and pass^k.
+"""WakeAlert evaluation harness -- pass@1 and pass^k.
 
 Run from the project root:
 
@@ -106,7 +106,7 @@ def run_intake_once(case: dict, run_index: int) -> dict:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="WakeWise eval: pass@1 and pass^k")
+    ap = argparse.ArgumentParser(description="WakeAlert eval: pass@1 and pass^k")
     ap.add_argument("--k", type=int, default=3, help="runs per case (>=3)")
     ap.add_argument("--mode", choices=["rules", "llm"], default="rules",
                     help="which policy to evaluate")
@@ -160,7 +160,7 @@ def main() -> None:
                     "pass_at_1": pass_at_1, "pass_pow_k": pass_pow_k,
                     "cases": report}, indent=2, default=str), encoding="utf-8")
 
-    md = [f"# WakeWise evaluation -- {stamp}", "",
+    md = [f"# WakeAlert evaluation -- {stamp}", "",
           f"Policy mode: **{MODE}**"
           + (f" (model `{llm.MODEL}`)" if MODE == "llm" else "") + "", "",
           f"{n_cases} cases x {k} runs = {total_runs} runs, "

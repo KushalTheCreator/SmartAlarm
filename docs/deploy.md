@@ -1,6 +1,6 @@
 # Deploying the web app
 
-WakeWise runs free on [Streamlit Community Cloud](https://share.streamlit.io).
+WakeAlert runs free on [Streamlit Community Cloud](https://share.streamlit.io).
 
 1. Push this repo to GitHub (public).
 2. Go to [share.streamlit.io](https://share.streamlit.io), sign in with GitHub,

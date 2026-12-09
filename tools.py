@@ -1,4 +1,4 @@
-"""WakeWise tools -- every external call the agents can make.
+"""WakeAlert tools -- every external call the agents can make.
 
 A tool always returns a dict carrying `ok` and `source`. Nothing is invented
 here: a failed call says so and the agent decides what to do about it.
@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
-UA = "WakeWise-CIS4394-student-project"
+UA = "WakeAlert-CIS4394-student-project"
 TIMEOUT = 20
 MAX_CALLS_PER_RUN = 12
 CALL_LOG: list[dict] = []

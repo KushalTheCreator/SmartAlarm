@@ -1,4 +1,4 @@
-# WakeWise on real hardware — ESP32 clock
+# WakeAlert on real hardware — ESP32 clock
 
 The agents stay in the cloud. The device is deliberately dumb: it reads one
 approved record and obeys it. Nothing is pushed into your bedroom, and the
@@ -75,7 +75,7 @@ mip.install("urequests")
    and Supabase anon key, and save **to the device**.
 5. Save `hardware/esp32/main.py` to the device as `main.py`. It runs on boot.
 
-Watch the serial output: `[wakewise] wifi connected`, then `poll: first plan
+Watch the serial output: `[wakealert] wifi connected`, then `poll: first plan
 accepted`, then a status line each 30 seconds.
 
 **2.4 GHz only.** ESP32 cannot join a 5 GHz network — the single most common

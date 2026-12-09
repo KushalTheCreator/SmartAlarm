@@ -1,4 +1,4 @@
-"""WakeWise v2 -- Planner agent + Critic agent.
+"""WakeAlert v2 -- Planner agent + Critic agent.
 
 Planner loop:  OBSERVE -> DECIDE -> ACT -> RECORD -> UPDATE STATE -> OBSERVE ...
 Hand-off:      the Planner cannot approve its own plan. CRITIC_REVIEW hands the
@@ -335,7 +335,7 @@ def save_trace(trace: list[dict], label: str) -> Path:
     OUT.mkdir(exist_ok=True)
     (OUT / f"trace_{label}.jsonl").write_text(
         "\n".join(json.dumps(t, default=str) for t in trace), encoding="utf-8")
-    md = [f"# WakeWise v2 decision trace -- {label}", "",
+    md = [f"# WakeAlert v2 decision trace -- {label}", "",
           "Sequence: " + " -> ".join(t["selected_action"] for t in trace), "",
           f"Tool calls made: {len(tools.CALL_LOG)}", ""]
     for t in trace:
@@ -369,7 +369,7 @@ def build_trip(origin: str, destination: str, arrive: str, prep: int,
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="WakeWise v2 -- Planner + Critic")
+    ap = argparse.ArgumentParser(description="WakeAlert v2 -- Planner + Critic")
     ap.add_argument("--from", dest="origin", default="Georgia State University, Atlanta, GA")
     ap.add_argument("--to", dest="destination",
                     default="Hartsfield-Jackson Atlanta International Airport")

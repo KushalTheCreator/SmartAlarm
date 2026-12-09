@@ -1,4 +1,4 @@
-# Build A -- standalone WakeWise clock, step by step
+# Build A -- standalone WakeAlert clock, step by step
 
 Six stages. Each one ends in something you can see, so a failure tells you
 exactly which stage broke it. Do them in order; stage 1 needs no wiring.
@@ -134,7 +134,7 @@ Two things that cost people an evening:
 Copy the test over and run it:
 
 ```powershell
-cd $HOME\Desktop\smart_alarm\wakewise2\hardware\esp32
+cd $HOME\Desktop\smart_alarm\wakealert2\hardware\esp32
 python -m mpremote connect COM4 fs cp bringup.py :bringup.py
 python -m mpremote connect COM4 exec "import bringup"
 ```
@@ -192,7 +192,7 @@ python -m mpremote connect COM3 fs cp ssd1306.py :ssd1306.py
 with a login page will not work; use a phone hotspot or home Wi-Fi.
 
 Re-run the bring-up test. `OLED-text` should now pass and you should see
-`WakeWise` and `07:12` on the screen. **That is the moment to take a
+`WakeAlert` and `07:12` on the screen. **That is the moment to take a
 screenshot or photo for your presentation.**
 
 ---
@@ -292,7 +292,7 @@ route, no account. Tightening it would mean per-device auth on the board.
 4. On the board, `config.py` gets the **anon** key only:
 
 ```powershell
-cd $HOME\Desktop\smart_alarm\wakewise2\hardware\esp32
+cd $HOME\Desktop\smart_alarm\wakealert2\hardware\esp32
 copy config.py.example config.py
 notepad config.py
 ```

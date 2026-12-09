@@ -1,4 +1,4 @@
-# WakeWise ESP32 clock -- MicroPython firmware
+# WakeAlert ESP32 clock -- MicroPython firmware
 #
 # The device is deliberately dumb. It does not plan, call traffic APIs, or talk
 # to the agents. It reads one approved decision record from Supabase and obeys
@@ -68,7 +68,7 @@ except Exception:
 
 # ----------------------------------------------------------------- utilities
 def log(*parts):
-    print("[wakewise]", *parts)
+    print("[wakealert]", *parts)
 
 
 def show(line1, line2="", line3=""):
@@ -290,7 +290,7 @@ def ring(plan):
 
 # ----------------------------------------------------------------- main loop
 def main():
-    show("WakeWise", "starting...")
+    show("WakeAlert", "starting...")
     plan = load_plan()
     if plan:
         log("restored saved plan from flash")

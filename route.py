@@ -377,7 +377,7 @@ def save_trace(trace: list[dict], label: str) -> Path:
     OUT.mkdir(exist_ok=True)
     (OUT / f"trace_{label}.jsonl").write_text(
         "\n".join(json.dumps(t, default=str) for t in trace), encoding="utf-8")
-    md = [f"# WakeWise decision trace -- {label}", "",
+    md = [f"# WakeAlert decision trace -- {label}", "",
           "Sequence: " + " -> ".join(t["selected_action"] for t in trace), "",
           f"Tool calls made: {len(tools.CALL_LOG)}", ""]
     for t in trace:
@@ -412,7 +412,7 @@ def build_trip(origin: str, destination: str, arrive: str, prep: int,
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="WakeWise Route agent (+ Critic)")
+    ap = argparse.ArgumentParser(description="WakeAlert Route agent (+ Critic)")
     ap.add_argument("--from", dest="origin",
                     default="Georgia State University, Atlanta, GA")
     ap.add_argument("--to", dest="destination",
