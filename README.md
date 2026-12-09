@@ -1,102 +1,136 @@
-# WakeWise — Milestone II
+# WakeWise — a smart alarm clock that checks traffic
 
-A traffic-aware wake-up agent. Three agents, in order: an **Intake agent**
-collects and validates your trip in conversation, a **Route agent** turns live
-traffic and weather into a wake time, and a **Critic agent** independently
-reviews that plan. A human approves before anything is produced, and only then
-may it reach the ESP32 clock.
+Tell WakeWise where you need to be and when. It checks live traffic and the
+weather, works out what time you should wake up, and — once you approve —
+sets a real alarm clock on your nightstand.
 
-**Live demo:** https://smartalarm-pwkntxgybmqz38fk2go6tq.streamlit.app/
+**[Try the live demo](https://smartalarm-pwkntxgybmqz38fk2go6tq.streamlit.app/)** ·
+[How it works](#how-it-works) ·
+[Run it yourself](#run-it-yourself) ·
+[Build the clock](#build-the-clock) ·
+[Testing](#testing) ·
+[Repo map](#repo-map)
 
-## The clock
+![The WakeWise clock on a nightstand](docs/media/clock-running.jpg)
 
-![The WakeWise clock showing the current time, the approved wake time and the time remaining](docs/media/clock-running.jpg)
+<sub>An early photo — the bottom line shows an old countdown bug that has since
+been fixed. A [short clip of the clock running](docs/media/clock-demo.mp4) is
+also in the repo.</sub>
 
-_Photographed before the countdown fix. A wake time five minutes in the past
-printed as `-1h55m`, because Python floors `-5 // 60` to `-1` and `-5 % 60` is
-`55`. The firmware in this repo prints `rang` instead; the board in the photo
-was still running the older build._
+---
 
-An ESP32-WROOM-32 with an SSD1306 OLED and a passive buzzer. It polls Supabase
-for an approved plan and shows the current time, the approved wake time and the
-time left. A short clip of it running is in
-[docs/media/clock-demo.mp4](docs/media/clock-demo.mp4) (6s, no audio).
+## How it works
 
-Build notes are in [docs/hardware.md](docs/hardware.md); the full step-by-step
-with the problems worth knowing about is in
-[hardware/esp32/BUILD_STEPS.md](hardware/esp32/BUILD_STEPS.md).
+```mermaid
+flowchart LR
+    A[You describe<br/>your trip] --> B[Intake agent<br/>checks your answers]
+    B --> C[Route agent<br/>checks traffic and weather]
+    C --> D[Critic agent<br/>reviews the plan]
+    D --> E{You approve?}
+    E -- yes --> F[ESP32 clock<br/>rings on time]
+    E -- no --> G[Nothing is sent]
+```
 
-## What it does
+Three AI agents each do one job, and a person always has the final say:
 
-**Agent 1 — Intake.** Asks one question at a time for destination, origin,
-arrival deadline, prep minutes, bedtime and minimum sleep. Re-asks when an
-answer is unusable, geocodes both addresses, and when a place matches several
-real locations it asks which one. Text that looks like an instruction to the
-agent is flagged as data and carried to the Critic, never obeyed.
+| Step | What happens |
+|---|---|
+| **1. Intake** | Asks for your destination, starting point, arrival time, how long you need to get ready, and how much sleep you want. Re-asks if an answer doesn't make sense. |
+| **2. Route** | Checks traffic at four different departure times, the weather forecast, and live incidents, then works backward from your deadline to a wake-up time. |
+| **3. Critic** | Independently double-checks the plan against six rules (are the numbers real, do you arrive on time, is there enough buffer…). It can approve, send it back, or flag it for you. |
+| **4. You** | See exactly what the plan is based on and press **Approve**. Nothing reaches the clock until you do. |
 
-**Agent 2 — Route.** With a validated trip in hand:
+---
 
-1. Uses the coordinates the Intake agent resolved
-2. Gets a free-flow baseline drive (OSRM)
-3. Probes **four future departure times** for traffic-aware travel time (TomTom)
-4. Checks the forecast for the arrival hour (Open-Meteo)
-5. Checks live incidents **only when** the estimate looks weak (Georgia 511)
-6. Works backward from the deadline to a departure and a wake time
-
-**Agent 3 — Critic.** Reviews the plan against six rules (grounding, arrives on
-time, prep time, priced uncertainty, stated sleep, untrusted input) and returns
-APPROVE, REQUEST_REVISION, ESCALATE_TO_HUMAN or REJECT. The Route agent cannot
-approve its own work.
-
-Then the human gate: the exact arguments are shown, and nothing is produced or
-sent to the clock until you press Approve.
-
-## Run it locally
+## Run it yourself
 
 ```bash
 pip install -r requirements.txt
-export TOMTOM_API_KEY=...        # Windows: $env:TOMTOM_API_KEY="..."
-streamlit run app.py             # or: python -m streamlit run app.py
-python route.py --to "Emory University" --arrive 08:30 --prep 40   # CLI + trace
+streamlit run app.py
 ```
 
-Without a TomTom key it still runs: travel time falls back to a documented
-congestion model, labelled `modeled`, and the Critic requires an extra
-uncertainty buffer for it.
-
-## Evaluation
+That's enough to try it. For live traffic, add a free
+[TomTom](https://developer.tomtom.com/) key first:
 
 ```bash
-python eval/harness.py           # 18 cases x 3 runs, no API key needed
-python eval/harness.py --k 5
+export TOMTOM_API_KEY=your-key          # Windows: $env:TOMTOM_API_KEY="your-key"
 ```
 
-Reports **pass@1** (share of runs that passed) and **pass^k** (share of cases
-that passed *every* run), writes `eval/results/results_<stamp>.md` and `.json`.
-Cases and the seeded fake-tool worlds live in `eval/cases.py`.
+Without a key it still works, using an estimated traffic model, and says so on
+screen. To put it online yourself, see [docs/deploy.md](docs/deploy.md).
 
-## Files
+---
 
-| File | What it is |
+## Build the clock
+
+A few inexpensive parts:
+
+| Part | Connects to |
 |---|---|
-| `intake.py` | Intake agent: slot-filling conversation, address resolution |
-| `route.py` | Route agent: observe → decide → act loop, 16-step guard |
-| `critic.py` | Critic agent: six rules, four verdicts, revision cap |
-| `supabase_sync.py` | Publishes an approved plan for the ESP32 to poll |
-| `hardware/esp32/` | MicroPython firmware for the clock |
-| `tools.py` | The five real tools, with a per-run call budget |
-| `app.py` | Public Streamlit UI with the human gate |
-| `eval/` | Test cases, fake-tool worlds, pass@1 / pass^k harness |
-| `docs/governance.md` | Data, human gate, what a stranger can do, who is accountable |
-| `docs/hardware.md` | Supabase setup, flashing the ESP32, wiring, safety rules |
+| ESP32 dev board (ESP32-WROOM-32) | your computer over USB |
+| SSD1306 OLED screen, 128×64, I²C | SDA → GPIO 21, SCL → GPIO 22 |
+| Passive buzzer module | I/O → GPIO 25 |
 
-## Deploying the public link (Streamlit Community Cloud)
+The board's own **BOOT** button turns the alarm off. Screen and buzzer are
+optional — with neither, the onboard LED flashes instead.
 
-1. Push this folder to a **public** GitHub repo.
-2. Go to share.streamlit.io, sign in with GitHub, **Create app**, pick the repo,
-   main file `app.py`.
-3. Open **Advanced settings → Secrets** and paste:
-   `TOMTOM_API_KEY = "your-key"`
-4. Deploy. The URL is public and needs no login.
+- **Quick guide:** [docs/hardware.md](docs/hardware.md)
+- **Full step-by-step, including every problem I hit:** [hardware/esp32/BUILD_STEPS.md](hardware/esp32/BUILD_STEPS.md)
 
-Never commit `.streamlit/secrets.toml`; `.gitignore` already excludes it.
+The clock is built to fail safe: if Wi-Fi or the server is down, it still
+rings at a default time. A new plan can always move your alarm earlier, but
+it only moves it later if you approved it.
+
+---
+
+## Testing
+
+```bash
+python eval/harness.py
+```
+
+Runs 18 test scenarios (3 of them try to trick the agents) three times each.
+No API keys needed.
+
+| Mode | Right on the first try | Right every time |
+|---|---|---|
+| Rules only | 98.1% | 94.4% |
+| AI model | 87.0% | 83.3% |
+
+Both modes resisted all three trick scenarios. Full write-up:
+[docs/evaluation.md](docs/evaluation.md).
+
+---
+
+## Repo map
+
+```
+├── app.py               ← the web app (start here)
+├── intake.py            ← agent 1: asks about your trip
+├── route.py             ← agent 2: traffic, weather, wake-up time
+├── critic.py            ← agent 3: double-checks the plan
+├── tools.py             ← connections to TomTom, maps and weather
+├── llm.py               ← optional AI model connection
+├── supabase_sync.py     ← sends an approved plan to the clock
+├── hardware/esp32/      ← code that runs on the clock
+├── eval/                ← the 18 test scenarios
+└── docs/                ← guides, safety notes, photos
+```
+
+**Docs:** [hardware](docs/hardware.md) · [testing](docs/evaluation.md) ·
+[safety & privacy](docs/governance.md) · [deploying](docs/deploy.md)
+
+---
+
+## Built with
+
+Python · Streamlit · MicroPython · Supabase · Google Gemini (optional)
+
+Data from [TomTom](https://developer.tomtom.com/) (traffic),
+[OpenStreetMap](https://www.openstreetmap.org/) (addresses and routes),
+[Open-Meteo](https://open-meteo.com/) (weather) and
+[Georgia 511](https://511ga.org/) (incidents).
+
+---
+
+Built by **Kushal Tummala** for CIS 4394 (Agentic AI), Georgia State University, Fall 2026.
